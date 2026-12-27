@@ -83,7 +83,7 @@ export async function POST(req:NextRequest){
    const clean=items.map((x:any)=>({name:String(x.name||'').trim(),qty:Number(x.quantity),price:Number(x.unitPrice),people:Array.isArray(x.participants)?[...new Set(x.participants.map(String))]:[]}));
    const uuid=/^[0-9a-f-]{36}$/i;
    if(clean.some((x:{name:string;qty:number;price:number;people:string[]})=>!x.name||x.name.length>120||!Number.isFinite(x.qty)||x.qty<=0||!Number.isFinite(x.price)||x.price<0||!x.people.length||x.people.some((id:string)=>!uuid.test(id))))return NextResponse.json({ok:false,error:'تحقق من بنود الفاتورة والمشاركين'},{status:400});
-   const total=Math.round(clean.reduce((s,x)=>s+x.qty*x.price,0)*100)/100;
+   const total=Math.round(clean.reduce((s:number,x:{qty:number;price:number})=>s+x.qty*x.price,0)*100)/100;
    const existing=await q`SELECT i.id FROM fatarna.invoices i JOIN fatarna.breakfast_days d ON d.id=i.breakfast_day_id WHERE d.breakfast_date=${date}::date`;
    if(existing.length)return NextResponse.json({ok:false,error:'توجد فاتورة مسجلة لهذا اليوم؛ لا يتم استبدالها تلقائيًا حفاظًا على البيانات'},{status:409});
    const day=await q`INSERT INTO fatarna.breakfast_days(breakfast_date,status,created_by) VALUES(${date}::date,'invoiced',${c.employee.id}) ON CONFLICT(breakfast_date) DO UPDATE SET status='invoiced' WHERE fatarna.breakfast_days.status<>'settled' RETURNING id`;if(!day.length)return NextResponse.json({ok:false,error:'تمت تسوية هذا اليوم'},{status:409});
