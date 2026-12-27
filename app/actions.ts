@@ -32,4 +32,20 @@ export async function resendVerificationCode(formData: FormData) {
   if(error) redirect('/?notice=verify&email='+encodeURIComponent(email)+'&error=resend');
   redirect('/?notice=verify&email='+encodeURIComponent(email)+'&resent=1');
 }
+export async function sendPasswordResetOtp(formData: FormData) {
+  const email=String(formData.get('email')||'').trim().toLowerCase();
+  if(!email) redirect('/?notice=forgot&error=reset-send');
+  const {error}=await auth.forgetPassword.emailOtp({email});
+  if(error) redirect('/?notice=forgot&email='+encodeURIComponent(email)+'&error=reset-send');
+  redirect('/?notice=reset&email='+encodeURIComponent(email));
+}
+export async function resetPasswordOtp(formData: FormData) {
+  const email=String(formData.get('email')||'').trim().toLowerCase();
+  const otp=String(formData.get('otp')||'').trim();
+  const password=String(formData.get('password')||'');
+  if(!email||!/^[0-9]{6}$/.test(otp)||password.length<8) redirect('/?notice=reset&email='+encodeURIComponent(email)+'&error=reset-code');
+  const {error}=await auth.emailOtp.resetPassword({email,otp,password});
+  if(error) redirect('/?notice=reset&email='+encodeURIComponent(email)+'&error=reset-code');
+  redirect('/?notice=password-reset');
+}
 export async function signOut(){ await auth.signOut(); redirect('/'); }
