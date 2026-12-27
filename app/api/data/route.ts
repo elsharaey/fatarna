@@ -80,12 +80,16 @@ export async function POST(req:NextRequest){
   }
   if(a==='save-invoice'){
    const date=String(b.date||''),items=Array.isArray(b.items)?b.items:[];if(!validDate(date)||!items.length)return NextResponse.json({ok:false,error:'بيانات الفاتورة غير مكتملة'},{status:400});
-   const day=await q`INSERT INTO fatarna.breakfast_days(breakfast_date,status,created_by) VALUES(${date}::date,'invoiced',${c.employee.id}) ON CONFLICT(breakfast_date) DO UPDATE SET status='invoiced' WHERE fatarna.breakfast_days.status<>'settled' RETURNING id`;if(!day.length)return NextResponse.json({ok:false,error:'تمت تسوية هذا اليوم'},{status:409});
-   const clean=items.map((x:any)=>({name:String(x.name||'').trim(),qty:Number(x.quantity),price:Number(x.unitPrice),people:Array.isArray(x.participants)?x.participants:[]}));if(clean.some((x:{name:string;qty:number;price:number;people:unknown[]})=>!x.name||x.qty<=0||x.price<0||!x.people.length))return NextResponse.json({ok:false,error:'تحقق من بنود الفاتورة والمشاركين'},{status:400});
+   const clean=items.map((x:any)=>({name:String(x.name||'').trim(),qty:Number(x.quantity),price:Number(x.unitPrice),people:Array.isArray(x.participants)?[...new Set(x.participants.map(String))]:[]}));
+   const uuid=/^[0-9a-f-]{36}$/i;
+   if(clean.some((x:{name:string;qty:number;price:number;people:string[]})=>!x.name||x.name.length>120||!Number.isFinite(x.qty)||x.qty<=0||!Number.isFinite(x.price)||x.price<0||!x.people.length||x.people.some((id:string)=>!uuid.test(id))))return NextResponse.json({ok:false,error:'تحقق من بنود الفاتورة والمشاركين'},{status:400});
    const total=Math.round(clean.reduce((s,x)=>s+x.qty*x.price,0)*100)/100;
-   const inv=await q`INSERT INTO fatarna.invoices(breakfast_day_id,invoice_number,vendor_name,invoice_date,total_amount,created_by) VALUES(${day[0].id},${String(b.invoiceNumber||'').slice(0,80)},${String(b.vendorName||'').slice(0,120)},${date}::date,${total},${c.employee.id}) ON CONFLICT(breakfast_day_id) DO UPDATE SET invoice_number=EXCLUDED.invoice_number,vendor_name=EXCLUDED.vendor_name,invoice_date=EXCLUDED.invoice_date,total_amount=EXCLUDED.total_amount RETURNING id`;
-   await q`DELETE FROM fatarna.invoice_items WHERE invoice_id=${inv[0].id}`;
-   for(const x of clean){const it=await q`INSERT INTO fatarna.invoice_items(invoice_id,item_name,quantity,unit_price) VALUES(${inv[0].id},${x.name},${x.qty},${x.price}) RETURNING id`;for(const pid of [...new Set(x.people)])await q`INSERT INTO fatarna.item_participants(invoice_item_id,employee_id) VALUES(${it[0].id},${pid}::uuid) ON CONFLICT DO NOTHING`;}
+   const existing=await q`SELECT i.id FROM fatarna.invoices i JOIN fatarna.breakfast_days d ON d.id=i.breakfast_day_id WHERE d.breakfast_date=${date}::date`;
+   if(existing.length)return NextResponse.json({ok:false,error:'توجد فاتورة مسجلة لهذا اليوم؛ لا يتم استبدالها تلقائيًا حفاظًا على البيانات'},{status:409});
+   const day=await q`INSERT INTO fatarna.breakfast_days(breakfast_date,status,created_by) VALUES(${date}::date,'invoiced',${c.employee.id}) ON CONFLICT(breakfast_date) DO UPDATE SET status='invoiced' WHERE fatarna.breakfast_days.status<>'settled' RETURNING id`;if(!day.length)return NextResponse.json({ok:false,error:'تمت تسوية هذا اليوم'},{status:409});
+   const inv=await q`INSERT INTO fatarna.invoices(breakfast_day_id,invoice_number,vendor_name,invoice_date,total_amount,created_by) VALUES(${day[0].id},${String(b.invoiceNumber||'').slice(0,80)},${String(b.vendorName||'').slice(0,120)},${date}::date,${total},${c.employee.id}) ON CONFLICT(breakfast_day_id) DO NOTHING RETURNING id`;
+   if(!inv.length)return NextResponse.json({ok:false,error:'توجد فاتورة مسجلة لهذا اليوم'},{status:409});
+   for(const x of clean){const lineTotal=Math.round(x.qty*x.price*100)/100;const it=await q`INSERT INTO fatarna.invoice_items(invoice_id,item_name,quantity,unit_price,line_total) VALUES(${inv[0].id},${x.name},${x.qty},${x.price},${lineTotal}) RETURNING id`;for(const pid of x.people)await q`INSERT INTO fatarna.item_participants(invoice_item_id,employee_id) VALUES(${it[0].id},${pid}::uuid) ON CONFLICT DO NOTHING`;}
    return NextResponse.json({ok:true});
   }
   if(a==='record-payment'){
