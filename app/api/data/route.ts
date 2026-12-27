@@ -58,7 +58,7 @@ export async function POST(req:NextRequest){
   if(a==='vote'){
    const date=String(b.date||''),ids=Array.isArray(b.itemIds)?b.itemIds.map(String):[];if(!validDate(date))return NextResponse.json({ok:false,error:'تاريخ غير صالح'},{status:400});
    const ds=await q`SELECT id FROM fatarna.breakfast_days WHERE breakfast_date=${date}::date AND status='voting'`;if(!ds.length)return NextResponse.json({ok:false,error:'التصويت مغلق'},{status:409});
-   const safe=ids.filter(x=>/^[0-9a-f-]{36}$/i.test(x)).slice(0,50);
+   const safe=ids.filter((x:string)=>/^[0-9a-f-]{36}$/i.test(x)).slice(0,50);
    await q`WITH del AS (DELETE FROM fatarna.votes WHERE breakfast_day_id=${ds[0].id} AND employee_id=${c.employee.id}), wanted AS (SELECT DISTINCT value::uuid id FROM jsonb_array_elements_text(${JSON.stringify(safe)}::jsonb)) INSERT INTO fatarna.votes(breakfast_day_id,employee_id,breakfast_item_id) SELECT ${ds[0].id},${c.employee.id},w.id FROM wanted w JOIN fatarna.breakfast_items i ON i.id=w.id WHERE i.breakfast_day_id=${ds[0].id} AND i.is_active AND i.approval_status='approved' ON CONFLICT DO NOTHING`;return NextResponse.json({ok:true});
   }
   if(['approve','reject','toggle-voting','deactivate','update-choice','save-invoice','record-payment'].includes(a)&&c.employee.role!=='admin')return forbidden();
