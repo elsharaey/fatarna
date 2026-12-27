@@ -49,3 +49,8 @@ export async function resetPasswordOtp(formData: FormData) {
   redirect('/?notice=password-reset');
 }
 export async function signOut(){ await auth.signOut(); redirect('/'); }
+
+export async function openForgotPassword(formData: FormData) {
+  const email=String(formData.get('email')||'').trim().toLowerCase();
+  redirect('/?notice=forgot&email='+encodeURIComponent(email));
+}
