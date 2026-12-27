@@ -35,8 +35,13 @@ export async function resendVerificationCode(formData: FormData) {
 export async function sendPasswordResetOtp(formData: FormData) {
   const email=String(formData.get('email')||'').trim().toLowerCase();
   if(!email) redirect('/?notice=forgot&error=reset-send');
-  const {error}=await auth.forgetPassword.emailOtp({email});
-  if(error) redirect('/?notice=forgot&email='+encodeURIComponent(email)+'&error=reset-send');
+  const response=await fetch(process.env.NEON_AUTH_BASE_URL + '/email-otp/send-verification-otp', {
+    method:'POST',
+    headers:{'content-type':'application/json'},
+    body:JSON.stringify({email,type:'forget-password'}),
+    cache:'no-store'
+  });
+  if(!response.ok) redirect('/?notice=forgot&email='+encodeURIComponent(email)+'&error=reset-send');
   redirect('/?notice=reset&email='+encodeURIComponent(email));
 }
 export async function resetPasswordOtp(formData: FormData) {
@@ -44,8 +49,13 @@ export async function resetPasswordOtp(formData: FormData) {
   const otp=String(formData.get('otp')||'').trim();
   const password=String(formData.get('password')||'');
   if(!email||!/^[0-9]{6}$/.test(otp)||password.length<8) redirect('/?notice=reset&email='+encodeURIComponent(email)+'&error=reset-code');
-  const {error}=await auth.emailOtp.resetPassword({email,otp,password});
-  if(error) redirect('/?notice=reset&email='+encodeURIComponent(email)+'&error=reset-code');
+  const response=await fetch(process.env.NEON_AUTH_BASE_URL + '/email-otp/reset-password', {
+    method:'POST',
+    headers:{'content-type':'application/json'},
+    body:JSON.stringify({email,otp,password}),
+    cache:'no-store'
+  });
+  if(!response.ok) redirect('/?notice=reset&email='+encodeURIComponent(email)+'&error=reset-code');
   redirect('/?notice=password-reset');
 }
 export async function signOut(){ await auth.signOut(); redirect('/'); }
